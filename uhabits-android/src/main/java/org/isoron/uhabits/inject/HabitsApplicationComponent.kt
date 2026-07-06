@@ -27,6 +27,7 @@ import org.isoron.platform.io.DatabaseOpener
 import org.isoron.platform.io.FileOpener
 import org.isoron.uhabits.core.AppScope
 import org.isoron.uhabits.core.commands.CommandRunner
+import org.isoron.uhabits.core.database.SyncQueueRepository
 import org.isoron.uhabits.core.io.GenericImporter
 import org.isoron.uhabits.core.io.Logging
 import org.isoron.uhabits.core.models.HabitList
@@ -36,6 +37,8 @@ import org.isoron.uhabits.core.models.sqlite.SQLiteHabitList
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.preferences.WidgetPreferences
 import org.isoron.uhabits.core.reminders.ReminderScheduler
+import org.isoron.uhabits.core.sync.SyncEngine
+import org.isoron.uhabits.core.sync.SyncScheduler
 import org.isoron.uhabits.core.tasks.CoroutineTaskRunner
 import org.isoron.uhabits.core.tasks.TaskRunner
 import org.isoron.uhabits.core.ui.NotificationTray
@@ -50,6 +53,7 @@ import org.isoron.uhabits.io.AndroidLogging
 import org.isoron.uhabits.notifications.AndroidNotificationTray
 import org.isoron.uhabits.preferences.SharedPreferencesStorage
 import org.isoron.uhabits.receivers.ReminderController
+import org.isoron.uhabits.sync.WorkManagerSyncScheduler
 import org.isoron.uhabits.utils.DatabaseUtils
 import org.isoron.uhabits.widgets.WidgetUpdater
 import java.io.File
@@ -77,6 +81,7 @@ abstract class HabitsApplicationComponent(
     abstract val preferences: Preferences
     abstract val reminderScheduler: ReminderScheduler
     abstract val reminderController: ReminderController
+    abstract val syncEngine: SyncEngine
     abstract val taskRunner: TaskRunner
     abstract val widgetPreferences: WidgetPreferences
     abstract val widgetUpdater: WidgetUpdater
@@ -125,6 +130,14 @@ abstract class HabitsApplicationComponent(
     @AppScope
     @Provides
     open fun habitList(list: SQLiteHabitList): HabitList = list
+
+    @AppScope
+    @Provides
+    open fun syncQueueRepository(): SyncQueueRepository = SyncQueueRepository(providedDb)
+
+    @AppScope
+    @Provides
+    open fun syncScheduler(impl: WorkManagerSyncScheduler): SyncScheduler = impl
 
     @AppScope
     @Provides
