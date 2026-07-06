@@ -128,9 +128,9 @@
         <EditTextPreference
                 android:defaultValue=""
                 android:key="pref_sync_base_url"
+                android:summary="@string/pref_sync_base_url_summary"
                 android:title="@string/pref_sync_base_url_title"
-                app:iconSpaceReserved="false"
-                app:useSimpleSummaryProvider="true" />
+                app:iconSpaceReserved="false" />
 
         <EditTextPreference
                 android:defaultValue=""

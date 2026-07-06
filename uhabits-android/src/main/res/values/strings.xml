@@ -205,6 +205,7 @@
     <string name="pref_sync_enabled_title">Enable background sync</string>
     <string name="pref_sync_enabled_summary">Push check-ins to your private API in the background.</string>
     <string name="pref_sync_base_url_title">Sync server URL</string>
+    <string name="pref_sync_base_url_summary">Server root, e.g. https://example.com</string>
     <string name="pref_sync_api_key_title">Sync API key</string>
     <string name="sync_all_history">Sync all history</string>
     <string name="sync_all_history_summary">Enqueue every habit and check-in for upload. Safe to run repeatedly.</string>

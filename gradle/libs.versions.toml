@@ -11,6 +11,7 @@ desugar = "2.1.4"
 espresso = "3.6.1"
 guava = "33.2.1-android"
 hamcrest = "2.2"
+json = "20240303"
 jsr305 = "3.0.2"
 junit = "1.2.1"
 junitJupiter = "5.10.1"
@@ -46,6 +47,7 @@ espresso-contrib = { group = "androidx.test.espresso", name = "espresso-contrib"
 espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espresso" }
 guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
 hamcrest = { module = "org.hamcrest:hamcrest", version.ref = "hamcrest" }
+json = { module = "org.json:json", version.ref = "json" }
 jsr305 = { group = "com.google.code.findbugs", name = "jsr305", version.ref = "jsr305" }
 junit = { group = "androidx.test.ext", name = "junit", version.ref = "junit" }
 junit-junit = { module = "junit:junit", version.ref = "junitVersion" }

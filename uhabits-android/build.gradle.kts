@@ -138,4 +138,7 @@ dependencies {
     testImplementation(libs.junit.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockwebserver)
+    testImplementation(libs.kotlinx.coroutines.test)
+    // android.jar stubs org.json in local unit tests; use the real artifact.
+    testImplementation(libs.json)
 }
