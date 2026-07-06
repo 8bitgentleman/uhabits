@@ -141,6 +141,39 @@ open class Preferences(private val storage: Storage) {
             storage.putBoolean("pref_disable_animation", enabled)
         }
 
+    open var isSyncEnabled: Boolean
+        get() = storage.getBoolean("pref_sync_enabled", false)
+        set(enabled) {
+            storage.putBoolean("pref_sync_enabled", enabled)
+            for (l in listeners) l.onSyncSettingsChanged()
+        }
+
+    open var syncBaseUrl: String
+        get() = storage.getString("pref_sync_base_url", "")
+        set(value) {
+            storage.putString("pref_sync_base_url", value)
+        }
+
+    open var syncApiKey: String
+        get() = storage.getString("pref_sync_key", "")
+        set(value) {
+            storage.putString("pref_sync_key", value)
+        }
+
+    /** Unix time (millis) of the last successful outbox drain, or -1 if never. */
+    open var lastSyncTimestamp: Long
+        get() = storage.getLong("last_sync_timestamp", -1)
+        set(value) {
+            storage.putLong("last_sync_timestamp", value)
+        }
+
+    /** Human-readable description of the last sync failure, or empty if the last drain succeeded. */
+    open var lastSyncError: String
+        get() = storage.getString("last_sync_error", "")
+        set(value) {
+            storage.putString("last_sync_error", value)
+        }
+
     open fun removeListener(listener: Listener) {
         listeners.remove(listener)
     }
@@ -250,6 +283,7 @@ open class Preferences(private val storage: Storage) {
         fun onCheckmarkSequenceChanged() {}
         fun onNotificationsChanged() {}
         fun onQuestionMarksChanged() {}
+        fun onSyncSettingsChanged() {}
     }
 
     interface Storage {
