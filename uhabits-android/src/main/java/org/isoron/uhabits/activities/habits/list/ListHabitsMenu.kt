@@ -23,12 +23,14 @@ import android.content.Context
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SearchView
 import me.tatarka.inject.annotations.Inject
 import org.isoron.uhabits.R
 import org.isoron.uhabits.core.models.HabitList
 import org.isoron.uhabits.core.preferences.Preferences
+import org.isoron.uhabits.core.sync.SyncEngine
 import org.isoron.uhabits.core.ui.ThemeSwitcher
 import org.isoron.uhabits.core.ui.screens.habits.list.ListHabitsMenuBehavior
 import org.isoron.uhabits.inject.ActivityContext
@@ -41,6 +43,7 @@ class ListHabitsMenu(
     @ActivityContext context: Context,
     private val preferences: Preferences,
     private val themeSwitcher: ThemeSwitcher,
+    private val syncEngine: SyncEngine,
     val behavior: ListHabitsMenuBehavior
 ) {
     val activity = context as AppCompatActivity
@@ -54,6 +57,7 @@ class ListHabitsMenu(
         createSearchBar(menu)
         createMenuItems(menu)
         updateArrows(menu)
+        updateSyncStatus(menu)
     }
 
     private fun createMenuItems(menu: Menu) {
@@ -88,10 +92,26 @@ class ListHabitsMenu(
             setOnCloseListener {
                 isSearchActive = false
                 menu.setGroupVisible(R.id.actionItems, true)
+                updateSyncStatus(menu)
                 activity.invalidateOptionsMenu()
                 true
             }
         }
+    }
+
+    private fun updateSyncStatus(menu: Menu) {
+        val syncItem = menu.findItem(R.id.actionSyncStatus)
+        // Must run after createSearchBar, which toggles the visibility of the
+        // entire actionItems group.
+        syncItem.isVisible = preferences.isSyncEnabled && !isSearchActive
+        if (!syncItem.isVisible) return
+        syncItem.setIcon(
+            when {
+                preferences.lastSyncError.isNotEmpty() -> R.drawable.ic_action_sync_problem_dark
+                syncEngine.pendingCount() > 0 -> R.drawable.ic_action_sync_pending_dark
+                else -> R.drawable.ic_action_sync_done_dark
+            }
+        )
     }
 
     private fun updateArrows(menu: Menu) {
@@ -183,6 +203,21 @@ class ListHabitsMenu(
             R.id.actionSearch -> {
                 isSearchActive = true
                 activity.invalidateOptionsMenu()
+                return true
+            }
+
+            R.id.actionSyncStatus -> {
+                val error = preferences.lastSyncError
+                val message = when {
+                    error.isNotEmpty() ->
+                        "${activity.getString(R.string.sync_status_error)}: $error"
+                    syncEngine.pendingCount() > 0 ->
+                        activity.getString(R.string.sync_status_pending)
+                    else ->
+                        activity.getString(R.string.sync_status_synced)
+                }
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+                syncEngine.requestDrain()
                 return true
             }
 

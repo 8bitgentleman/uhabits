@@ -37,6 +37,13 @@
             app:showAsAction="always"/>
 
         <item
+            android:id="@+id/actionSyncStatus"
+            android:icon="@drawable/ic_action_sync_done_dark"
+            android:title="@string/sync_status"
+            android:visible="false"
+            app:showAsAction="always"/>
+
+        <item
             android:id="@+id/action_filter"
             android:icon="?iconFilter"
             android:title="@string/filter"
