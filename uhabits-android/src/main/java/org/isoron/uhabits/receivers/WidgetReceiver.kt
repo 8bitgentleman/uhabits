@@ -106,6 +106,7 @@ class WidgetReceiver : BroadcastReceiver() {
                 ACTION_UPDATE_WIDGETS_VALUE -> {
                     setToday(computeToday(prefs.midnightDelayHours, 0))
                     setFirstWeekday(prefs.firstWeekday)
+                    for (h in app.component.habitList) h.recompute()
                     widgetUpdater.updateWidgets()
                     widgetUpdater.scheduleStartDayWidgetUpdate()
                 }

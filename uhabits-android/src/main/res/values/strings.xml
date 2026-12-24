@@ -125,6 +125,18 @@
     <string name="score_stack_widget" formatted="false">Score Stack Widget</string>
     <string name="history_stack_widget" formatted="false">History Stack Widget</string>
     <string name="streaks_stack_widget" formatted="false">Streaks Stack Widget</string>
+    <string name="today_widget_progress">%1$d/%2$d</string>
+    <string name="today_widget_progress_description">%1$d of %2$d done</string>
+    <string name="today_widget_description">%1$s, %2$s</string>
+    <string name="today_widget_number_description">%1$s, %2$s %3$s, %4$s</string>
+    <string name="today_widget_done">done</string>
+    <string name="today_widget_not_done">not done</string>
+    <string name="today_widget_skipped">skipped</string>
+    <string name="today_widget_unknown">no answer</string>
+    <string name="today_widget_target_at_least">of %1$s</string>
+    <string name="today_widget_target_at_most">max %1$s</string>
+    <string name="today_widget_per_week">%1$s/week</string>
+    <string name="today_widget_per_month">%1$s/month</string>
     <string name="best_streaks">Best streaks</string>
     <string name="every_day">Every day</string>
     <string name="every_week">Every week</string>
