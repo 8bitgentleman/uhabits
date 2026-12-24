@@ -31,6 +31,7 @@ class ImportDataTask(
     private val importer: GenericImporter,
     modelFactory: ModelFactory,
     private val file: UserFile,
+    private val onImported: () -> Unit = {},
     private val listener: Listener
 ) : Task {
     private var result = 0
@@ -51,6 +52,13 @@ class ImportDataTask(
             Log.e("ImportDataTask", "Import failed", e)
             // On failure, commit anyway to close the transaction
             try { modelFactory.database.commit() } catch (_: Exception) {}
+        }
+        if (result != SUCCESS) return
+        try {
+            onImported()
+        } catch (e: Exception) {
+            // The data has been imported regardless
+            Log.e("ImportDataTask", "Could not enqueue imported data for sync", e)
         }
     }
 

@@ -95,6 +95,10 @@ class SharedPreferencesStorage(
             }
             "pref_sync_enabled" ->
                 preferences.isSyncEnabled = getBoolean(key, false)
+            "pref_sync_base_url" ->
+                preferences.syncBaseUrl = getString(key, "")
+            "pref_sync_key" ->
+                preferences.syncApiKey = getString(key, "")
         }
         sharedPreferences.registerOnSharedPreferenceChangeListener(this)
     }

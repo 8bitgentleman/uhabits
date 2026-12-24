@@ -45,6 +45,8 @@ class SyncEngineTest : BaseUnitTest() {
     override fun setUp() {
         super.setUp()
         prefs = Preferences(MemoryStorage())
+        prefs.syncBaseUrl = "https://example.com"
+        prefs.syncApiKey = "key"
         prefs.isSyncEnabled = true
         scheduler = FakeScheduler()
     }
@@ -157,10 +159,10 @@ class SyncEngineTest : BaseUnitTest() {
 
         val batch = engine.buildBatch()
         assertEquals(1, batch.definitions.size)
-        assertEquals(model.name, batch.definitions[0].name)
-        assertEquals(3, batch.definitions[0].targetFrequency)
-        assertTrue(batch.definitions[0].color.startsWith("#"))
-        assertEquals(7, batch.definitions[0].color.length)
+        assertEquals(model.name, batch.definitions.values.first().name)
+        assertEquals(3, batch.definitions.values.first().targetFrequency)
+        assertTrue(batch.definitions.values.first().color.startsWith("#"))
+        assertEquals(7, batch.definitions.values.first().color.length)
     }
 
     @Test
@@ -169,10 +171,10 @@ class SyncEngineTest : BaseUnitTest() {
         repository.enqueueEntryOp("no-such-habit", "2026-07-06", 1)
 
         val batch = engine.buildBatch()
-        assertEquals(1, batch.queueIds.size)
+        assertEquals(1, batch.entryIds.size)
         assertEquals(0, batch.entries.size)
 
-        engine.markSynced(batch.queueIds)
+        engine.markSynced(batch.entryIds)
         assertEquals(0, engine.pendingCount())
     }
 
@@ -200,7 +202,7 @@ class SyncEngineTest : BaseUnitTest() {
         assertEquals(1, engine.pendingCount())
 
         val batch = engine.buildBatch()
-        engine.markSynced(batch.queueIds)
+        engine.markSynced(batch.entryIds)
 
         assertEquals(0, engine.pendingCount())
         assertTrue(engine.buildBatch().isEmpty)
@@ -217,5 +219,104 @@ class SyncEngineTest : BaseUnitTest() {
         prefs.isSyncEnabled = false
         assertEquals(1, scheduler.cancelCount)
         assertEquals(1, scheduler.drainCount)
+    }
+
+    private suspend fun resolveNumerical(
+        type: NumericalHabitType,
+        target: Double,
+        value: Int
+    ): SyncEntryPayload {
+        val habit = fixtures.createEmptyNumericalHabit(type)
+        habit.targetValue = target
+        habitList.add(habit)
+        commandRunner.run(CreateRepetitionCommand(habitList, habit, getToday(), value, ""))
+        return engine.buildBatch().entries.last()
+    }
+
+    @Test
+    fun testNumericalSkipIsNotACompletion() = runTest {
+        createEngine()
+        for (type in NumericalHabitType.entries) {
+            val entry = resolveNumerical(type, 2.0, Entry.SKIP)
+            assertTrue(entry.deleted)
+            assertNull(entry.value)
+        }
+    }
+
+    @Test
+    fun testAtMostHabitIsCompletedUpToItsTarget() = runTest {
+        createEngine()
+        val none = resolveNumerical(NumericalHabitType.AT_MOST, 5.0, 0)
+        assertEquals("completed", none.status)
+        assertEquals(0.0, none.value)
+        assertEquals("completed", resolveNumerical(NumericalHabitType.AT_MOST, 5.0, 5000).status)
+        assertTrue(resolveNumerical(NumericalHabitType.AT_MOST, 5.0, 5001).deleted)
+    }
+
+    @Test
+    fun testAtLeastHabitSendsPartialProgressButNotZero() = runTest {
+        createEngine()
+        assertEquals(1.0, resolveNumerical(NumericalHabitType.AT_LEAST, 10.0, 1000).value)
+        assertTrue(resolveNumerical(NumericalHabitType.AT_LEAST, 10.0, 0).deleted)
+    }
+
+    @Test
+    fun testImportEnqueuesHistoryOnlyIfSyncIsEnabled() = runTest {
+        createEngine()
+        habitList.add(fixtures.createShortHabit())
+
+        prefs.isSyncEnabled = false
+        engine.onDataImported()
+        assertEquals(0, repository.count())
+
+        prefs.isSyncEnabled = true
+        engine.onDataImported()
+        assertEquals(11, repository.count())
+    }
+
+    @Test
+    fun testServerSettingsTriggerSyncOnceComplete() = runTest {
+        prefs.syncApiKey = ""
+        createEngine()
+        assertEquals(SyncState.NOT_CONFIGURED, engine.status.state)
+        prefs.syncBaseUrl = "https://example.org"
+        assertEquals(0, scheduler.drainCount)
+
+        prefs.syncApiKey = "key"
+        assertEquals(1, scheduler.drainCount)
+        assertEquals(SyncState.SYNCED, engine.status.state)
+    }
+
+    @Test
+    fun testStatus() = runTest {
+        createEngine()
+        val seen = mutableListOf<SyncState>()
+        val listener = SyncEngine.StatusListener { seen.add(engine.status.state) }
+        engine.addStatusListener(listener)
+
+        val habit = fixtures.createEmptyHabit()
+        habitList.add(habit)
+        commandRunner.run(
+            CreateRepetitionCommand(habitList, habit, getToday(), Entry.YES_MANUAL, "")
+        )
+        engine.isRunning = true
+        engine.isRunning = false
+        engine.markSynced(engine.buildBatch().entryIds)
+        assertEquals(
+            listOf(SyncState.PENDING, SyncState.SYNCING, SyncState.PENDING, SyncState.SYNCED),
+            seen
+        )
+
+        prefs.lastSyncRejection = "Run: name taken"
+        assertEquals(SyncState.PROBLEM, engine.status.state)
+        engine.requestDrain()
+        assertEquals(SyncState.SYNCED, engine.status.state)
+
+        prefs.isSyncEnabled = false
+        assertEquals(SyncState.DISABLED, engine.status.state)
+        val count = seen.size
+        engine.removeStatusListener(listener)
+        engine.notifyStatusChanged()
+        assertEquals(count, seen.size)
     }
 }

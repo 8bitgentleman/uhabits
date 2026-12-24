@@ -23,12 +23,14 @@ import me.tatarka.inject.annotations.Inject
 import org.isoron.platform.io.UserFile
 import org.isoron.uhabits.core.io.GenericImporter
 import org.isoron.uhabits.core.models.ModelFactory
+import org.isoron.uhabits.core.sync.SyncEngine
 
 @Inject
 class ImportDataTaskFactory(
     private val importer: GenericImporter,
-    private val modelFactory: ModelFactory
+    private val modelFactory: ModelFactory,
+    private val syncEngine: SyncEngine
 ) {
     fun create(file: UserFile, listener: ImportDataTask.Listener) =
-        ImportDataTask(importer, modelFactory, file, listener)
+        ImportDataTask(importer, modelFactory, file, syncEngine::onDataImported, listener)
 }

@@ -18,6 +18,8 @@
  */
 package org.isoron.uhabits.sync
 
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,19 +28,37 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.isoron.uhabits.core.sync.SyncDefinitionPayload
 import org.isoron.uhabits.core.sync.SyncEntryPayload
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** Thrown when the server answers with a non-2xx status. */
-class SyncApiException(val code: Int, message: String) : IOException(message) {
-    val isServerError: Boolean
-        get() = code >= 500
+/** The URL or the key cannot be used at all, so there is no point in retrying. */
+class SyncConfigException(message: String) : Exception(message)
+
+/** Something answered, but not the way the habits API does. */
+class SyncProtocolException(message: String) : IOException(message)
+
+/** The server answered with an error status. */
+class SyncApiException(
+    val code: Int,
+    message: String,
+    /** Whether the error came from the API itself, rather than from a proxy in front. */
+    private val isFromApi: Boolean
+) : IOException(message) {
+
+    /** The same request may work later. */
+    val isTransient: Boolean
+        get() = code >= 500 || code == 408 || code == 425 || code == 429
+
+    /** The API understood the request and refused this data. Sending it again is useless. */
+    val isRejection: Boolean
+        get() = isFromApi && (code == 400 || code == 409 || code == 422)
 }
 
 /**
- * Result of a batch entry push. The server upserts what it can and reports
- * per-entry failures instead of failing the whole request.
+ * Result of a PUT /habits/entries/sync call. Individual entries may be
+ * rejected (e.g. malformed payloads) without failing the whole batch.
  */
 data class SyncPushResult(
     val upserted: Int,
@@ -48,16 +68,24 @@ data class SyncPushResult(
 )
 
 /**
- * Thin blocking HTTP client for the private habits API. Paths are rooted at
- * the server base URL (e.g. `https://example.com`); the habits blueprint
- * lives under `/habits`.
+ * Thin blocking HTTP client for the private habits API. Must be called from
+ * a background thread. Every method returns only if the API confirmed that it
+ * did what was asked: the caller forgets the data afterwards.
  */
 class SyncClient(
     baseUrl: String,
     private val apiKey: String,
-    private val client: OkHttpClient = defaultClient()
+    private val client: OkHttpClient = defaultClient
 ) {
-    private val root = baseUrl.trimEnd('/')
+    private val root = parseUrl(baseUrl)
+        ?: throw SyncConfigException("The server URL is not valid")
+
+    init {
+        // OkHttp would throw an exception that has the key in its message
+        if (!isValidKey(apiKey)) {
+            throw SyncConfigException("The API key has characters that cannot be sent")
+        }
+    }
 
     /** PUT /habits/entries/sync — idempotent batch upsert by (uuid, date). */
     fun pushEntries(entries: List<SyncEntryPayload>): SyncPushResult {
@@ -79,17 +107,22 @@ class SyncClient(
                 }
             }
         )
-        val responseBody = execute(
-            Request.Builder()
-                .url("$root/habits/entries/sync")
-                .put(body.toRequestBody())
-                .header(API_KEY_HEADER, apiKey)
-                .build()
+        val response = execute(request("entries/sync").put(body.toRequestBody()))
+        val data = response.optJSONObject("data") ?: throw unexpectedAnswer()
+        val errors = data.optJSONArray("errors")
+        val result = SyncPushResult(
+            upserted = data.optInt("upserted"),
+            deleted = data.optInt("deleted"),
+            failed = data.optInt("failed"),
+            firstError = if (errors != null && errors.length() > 0) describe(errors.get(0)) else null
         )
-        return parsePushResult(responseBody)
+        if (result.upserted + result.deleted + result.failed != entries.size) {
+            throw unexpectedAnswer()
+        }
+        return result
     }
 
-    /** POST /habits/api/definitions — name-keyed metadata upsert. */
+    /** POST /habits/api/definitions — metadata upsert, by uuid. */
     fun pushDefinition(definition: SyncDefinitionPayload) {
         val body = JSONObject().apply {
             put("name", definition.name)
@@ -97,43 +130,54 @@ class SyncClient(
             put("color", definition.color)
             put("target_frequency", definition.targetFrequency)
         }
-        execute(
-            Request.Builder()
-                .url("$root/habits/api/definitions")
-                .post(body.toRequestBody())
-                .header(API_KEY_HEADER, apiKey)
-                .build()
-        )
+        execute(request("api/definitions").post(body.toRequestBody()))
     }
 
-    private fun execute(request: Request): String {
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                throw SyncApiException(response.code, "HTTP ${response.code}: ${body.take(200)}")
+    /** Checks the URL and the key without changing anything on the server. */
+    fun checkConnection() {
+        execute(request("api/definitions").get())
+    }
+
+    private fun request(path: String) = Request.Builder()
+        .url(root.newBuilder().addPathSegment("habits").addPathSegments(path).build())
+        .header(API_KEY_HEADER, apiKey)
+
+    private fun execute(request: Request.Builder): JSONObject {
+        client.newCall(request.build()).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            val json = try {
+                JSONObject(text)
+            } catch (e: JSONException) {
+                null
             }
-            return body
+            if (response.isRedirect) {
+                throw SyncProtocolException(
+                    "The server redirects to ${response.header("Location")}. Check the server URL"
+                )
+            }
+            if (!response.isSuccessful) {
+                val message = json?.optString("message").orEmpty()
+                throw SyncApiException(
+                    code = response.code,
+                    message = when {
+                        message.isNotEmpty() -> "$message (HTTP ${response.code})"
+                        response.code == 401 -> "The server did not accept the API key (HTTP 401)"
+                        response.code == 404 -> "No habits API at this URL (HTTP 404)"
+                        else -> "The server answered with an error (HTTP ${response.code})"
+                    },
+                    isFromApi = json?.optString("status") == "error"
+                )
+            }
+            if (json?.optString("status") != "success") throw unexpectedAnswer()
+            return json
         }
     }
 
-    private fun parsePushResult(body: String): SyncPushResult {
-        return try {
-            val data = JSONObject(body).optJSONObject("data") ?: JSONObject()
-            val errors = data.optJSONArray("errors")
-            SyncPushResult(
-                upserted = data.optInt("upserted"),
-                deleted = data.optInt("deleted"),
-                failed = data.optInt("failed"),
-                firstError = if (errors != null && errors.length() > 0) {
-                    errors.get(0).toString()
-                } else {
-                    null
-                }
-            )
-        } catch (e: Exception) {
-            SyncPushResult(0, 0, 0, null)
-        }
-    }
+    private fun unexpectedAnswer() =
+        SyncProtocolException("This does not look like the habits API. Check the server URL")
+
+    private fun describe(error: Any): String =
+        (error as? JSONObject)?.optString("error")?.ifEmpty { null } ?: error.toString()
 
     companion object {
         const val API_KEY_HEADER = "X-API-Key"
@@ -142,10 +186,26 @@ class SyncClient(
         private fun JSONObject.toRequestBody(): RequestBody =
             toString().toRequestBody(JSON)
 
-        private fun defaultClient() = OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .build()
+        // Redirects are never followed. OkHttp turns a redirected PUT into a GET,
+        // which sends no data but can still succeed, and passes the API key on to
+        // whichever host it was redirected to.
+        private val defaultClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .writeTimeout(30, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .build()
+        }
+
+        /** Accepts what people type: no scheme, spaces around, or the /habits page itself. */
+        fun parseUrl(text: String): HttpUrl? {
+            val trimmed = text.trim()
+            val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+            return withScheme.trimEnd('/').removeSuffix("/habits").toHttpUrlOrNull()
+        }
+
+        fun isValidKey(key: String) = key.isNotEmpty() && key.all { it in '!'..'~' }
     }
 }

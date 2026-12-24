@@ -103,6 +103,7 @@ class ListHabitsActivity : AppCompatActivity(), Preferences.Listener {
     override fun onPause() {
         midnightTimer.onPause()
         screen.onDetached()
+        menu.onDetached()
         dismissCurrentDialog()
         super.onPause()
     }
@@ -110,6 +111,7 @@ class ListHabitsActivity : AppCompatActivity(), Preferences.Listener {
     override fun onResume() {
         screen.refresh()
         screen.onAttached()
+        menu.onAttached()
         rootView.postInvalidate()
         midnightTimer.onResume()
 

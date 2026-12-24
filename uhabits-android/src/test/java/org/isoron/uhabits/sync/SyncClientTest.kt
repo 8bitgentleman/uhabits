@@ -140,7 +140,7 @@ class SyncClientTest {
             fail("expected SyncApiException")
         } catch (e: SyncApiException) {
             assertEquals(503, e.code)
-            assertTrue(e.isServerError)
+            assertTrue(e.isTransient)
         }
     }
 
@@ -152,7 +152,107 @@ class SyncClientTest {
             fail("expected SyncApiException")
         } catch (e: SyncApiException) {
             assertEquals(401, e.code)
-            assertFalse(e.isServerError)
+            assertFalse(e.isTransient)
+            assertFalse(e.isRejection)
         }
+    }
+
+    private val entry = SyncEntryPayload("uuid-1", "Run", "2026-07-06", "completed")
+
+    private inline fun <reified T : Exception> assertFails(block: () -> Unit): T {
+        try {
+            block()
+        } catch (e: Exception) {
+            if (e is T) return e
+            throw AssertionError("expected ${T::class.simpleName}", e)
+        }
+        throw AssertionError("expected ${T::class.simpleName}")
+    }
+
+    @Test
+    fun testAnswersThatDoNotConfirmTheDataAreErrors() {
+        val answers = listOf(
+            "<html>Please log in</html>",
+            "",
+            "{}",
+            """{"status":"success"}""",
+            """{"status":"success","data":{}}""",
+            """{"status":"success","data":{"upserted":0,"deleted":0,"failed":0}}""",
+            """{"status":"error","data":{"upserted":1,"deleted":0,"failed":0}}"""
+        )
+        for (answer in answers) {
+            server.enqueue(MockResponse().setBody(answer))
+            assertFails<SyncProtocolException> { client.pushEntries(listOf(entry)) }
+        }
+        server.enqueue(MockResponse().setBody("<html>Please log in</html>"))
+        assertFails<SyncProtocolException> {
+            client.pushDefinition(SyncDefinitionPayload("u", "n", "#000000", 1))
+        }
+    }
+
+    @Test
+    fun testRedirectsAreNotFollowed() {
+        val other = MockWebServer()
+        other.start()
+        try {
+            for (code in listOf(301, 302, 307, 308)) {
+                server.enqueue(
+                    MockResponse().setResponseCode(code)
+                        .setHeader("Location", other.url("/login").toString())
+                )
+                val e = assertFails<SyncProtocolException> { client.pushEntries(listOf(entry)) }
+                assertTrue(e.message!!.contains("/login"))
+            }
+            assertEquals(0, other.requestCount)
+        } finally {
+            other.shutdown()
+        }
+    }
+
+    @Test
+    fun testWhichErrorsAreWorthRetrying() {
+        fun errorFor(code: Int, body: String): SyncApiException {
+            server.enqueue(MockResponse().setResponseCode(code).setBody(body))
+            return assertFails { client.pushEntries(listOf(entry)) }
+        }
+        for (code in listOf(429, 500, 502, 503)) {
+            assertTrue(errorFor(code, "").isTransient)
+        }
+        val refused = errorFor(409, """{"status":"error","message":"Name taken"}""")
+        assertTrue(refused.isRejection)
+        assertEquals("Name taken (HTTP 409)", refused.message)
+        // From a proxy or another site: says nothing about the data
+        assertFalse(errorFor(400, "<html>Bad request</html>").isRejection)
+        assertFalse(errorFor(403, """{"status":"error"}""").isRejection)
+    }
+
+    @Test
+    fun testUrlsAsPeopleTypeThem() {
+        for (text in listOf("example.com", " https://example.com/ ", "example.com/habits/")) {
+            assertEquals("https://example.com/", SyncClient.parseUrl(text).toString())
+        }
+        assertEquals("https://example.com:8443/api", SyncClient.parseUrl("example.com:8443/api").toString())
+        for (text in listOf("", "https://", "ftp://example.com", "not a url")) {
+            assertNull(text, SyncClient.parseUrl(text))
+        }
+        assertFails<SyncConfigException> { SyncClient("not a url", "key") }
+    }
+
+    @Test
+    fun testUnusableKeyIsNotRepeatedInTheError() {
+        for (key in listOf("sécret", "secret\n", "")) {
+            val e = assertFails<SyncConfigException> { SyncClient("example.com", key) }
+            assertFalse(e.message!!.contains("cret"))
+        }
+    }
+
+    @Test
+    fun testCheckConnectionOnlyReads() {
+        server.enqueue(MockResponse().setBody("""{"status":"success","data":{}}"""))
+        client.checkConnection()
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/habits/api/definitions", request.path)
+        assertEquals("test-key", request.getHeader(SyncClient.API_KEY_HEADER))
     }
 }

@@ -19,6 +19,7 @@
 package org.isoron.uhabits.core.sync
 
 import me.tatarka.inject.annotations.Inject
+import org.isoron.platform.Synchronized
 import org.isoron.platform.gui.Color
 import org.isoron.platform.time.LocalDate
 import org.isoron.platform.time.getToday
@@ -33,8 +34,10 @@ import org.isoron.uhabits.core.database.SyncQueueRepository
 import org.isoron.uhabits.core.models.Entry
 import org.isoron.uhabits.core.models.Habit
 import org.isoron.uhabits.core.models.HabitList
+import org.isoron.uhabits.core.models.NumericalHabitType
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.ui.views.LightTheme
+import kotlin.concurrent.Volatile
 import kotlin.math.roundToInt
 
 /**
@@ -63,13 +66,17 @@ data class SyncDefinitionPayload(
     val targetFrequency: Int
 )
 
+/**
+ * Outbox rows and what to send for them. Rows whose habit no longer exists have
+ * nothing to send, and are listed in [entryIds] so that they get purged.
+ */
 data class SyncBatch(
-    val queueIds: List<Long>,
+    val entryIds: List<Long>,
     val entries: List<SyncEntryPayload>,
-    val definitions: List<SyncDefinitionPayload>
+    val definitions: Map<Long, SyncDefinitionPayload>
 ) {
     val isEmpty: Boolean
-        get() = queueIds.isEmpty()
+        get() = entryIds.isEmpty() && definitions.isEmpty()
 }
 
 /**
@@ -89,7 +96,57 @@ open class SyncEngine(
     private val scheduler: SyncScheduler
 ) : CommandRunner.Listener, Preferences.Listener {
 
+    fun interface StatusListener {
+        /** Called from whichever thread caused the change. */
+        fun onSyncStatusChanged()
+    }
+
     private val theme = LightTheme()
+
+    @Volatile
+    private var statusListeners = listOf<StatusListener>()
+
+    /** Whether a drain is sending data right now. */
+    @Volatile
+    var isRunning = false
+        set(value) {
+            field = value
+            notifyStatusChanged()
+        }
+
+    val status: SyncStatus
+        get() {
+            val pending = repository.count()
+            return SyncStatus(
+                state = when {
+                    !preferences.isSyncEnabled -> SyncState.DISABLED
+                    !preferences.isSyncConfigured -> SyncState.NOT_CONFIGURED
+                    isRunning -> SyncState.SYNCING
+                    preferences.lastSyncError.isNotEmpty() -> SyncState.PROBLEM
+                    preferences.lastSyncRejection.isNotEmpty() -> SyncState.PROBLEM
+                    pending > 0 -> SyncState.PENDING
+                    else -> SyncState.SYNCED
+                },
+                pending = pending,
+                lastSuccess = preferences.lastSyncTimestamp,
+                error = preferences.lastSyncError,
+                rejection = preferences.lastSyncRejection
+            )
+        }
+
+    @Synchronized
+    fun addStatusListener(listener: StatusListener) {
+        statusListeners = statusListeners + listener
+    }
+
+    @Synchronized
+    fun removeStatusListener(listener: StatusListener) {
+        statusListeners = statusListeners - listener
+    }
+
+    fun notifyStatusChanged() {
+        for (l in statusListeners) l.onSyncStatusChanged()
+    }
 
     open fun startListening() {
         commandRunner.addListener(this)
@@ -127,84 +184,98 @@ open class SyncEngine(
             else -> return
         }
         scheduler.scheduleDrain()
+        notifyStatusChanged()
     }
 
     override fun onSyncSettingsChanged() {
-        if (preferences.isSyncEnabled) {
+        if (preferences.isSyncEnabled && preferences.isSyncConfigured) {
             scheduler.schedulePeriodicSweep()
             scheduler.scheduleDrain()
         } else {
             scheduler.cancelPeriodicSweep()
         }
+        notifyStatusChanged()
+    }
+
+    /** Imports write to the database directly, without running any commands. */
+    open fun onDataImported() {
+        if (preferences.isSyncEnabled) enqueueAllHistory()
     }
 
     /**
      * Enqueues every habit definition and every known entry. Combined with the
-     * server-side upsert this makes a full backfill safe to run repeatedly.
+     * server-side upsert this makes a full backfill safe to run repeatedly. Slow
+     * for long histories, so do not call it from the main thread.
      */
     open fun enqueueAllHistory() {
         val now = getToday().unixTime
+        preferences.lastSyncRejection = ""
         for (habit in habitList) {
             val uuid = habit.uuid ?: continue
-            repository.enqueueDefinitionOp(uuid, now)
-            for (entry in habit.originalEntries.getKnown()) {
-                if (entry.value == Entry.UNKNOWN) continue
-                repository.enqueueEntryOp(uuid, entry.date.toIsoString(), now)
-            }
+            val dates = habit.originalEntries.getKnown()
+                .filter { it.value != Entry.UNKNOWN }
+                .map { it.date.toIsoString() }
+            repository.enqueueHabit(uuid, dates, now)
+            notifyStatusChanged()
         }
         scheduler.scheduleDrain()
     }
 
-    /**
-     * Resolves up to [limit] outbox rows against the current habit list.
-     * Rows whose habit no longer exists are included in [SyncBatch.queueIds]
-     * (so they get purged after the drain) but produce no payload.
-     */
+    /** Resolves up to [limit] outbox rows against the current habit list. */
     open fun buildBatch(limit: Int = DEFAULT_BATCH_SIZE): SyncBatch {
-        val rows = repository.findAll(limit)
-        val ids = mutableListOf<Long>()
+        val entryIds = mutableListOf<Long>()
         val entries = mutableListOf<SyncEntryPayload>()
-        val definitions = mutableListOf<SyncDefinitionPayload>()
-        for (row in rows) {
-            ids.add(row.id!!)
-            val habit = habitList.getByUUID(row.habitUuid) ?: continue
-            when (row.opType) {
-                SyncQueueRepository.OP_ENTRY ->
-                    entries.add(resolveEntry(habit, row.habitUuid, row.entryDate!!))
-                SyncQueueRepository.OP_DEFINITION ->
-                    definitions.add(resolveDefinition(habit, row.habitUuid))
+        val definitions = mutableMapOf<Long, SyncDefinitionPayload>()
+        for (row in repository.findAll(limit)) {
+            val id = row.id!!
+            val habit = habitList.getByUUID(row.habitUuid)
+            if (habit != null && row.opType == SyncQueueRepository.OP_DEFINITION) {
+                definitions[id] = resolveDefinition(habit, row.habitUuid)
+                continue
+            }
+            entryIds.add(id)
+            if (habit != null && row.opType == SyncQueueRepository.OP_ENTRY) {
+                entries.add(resolveEntry(habit, row.habitUuid, row.entryDate!!))
             }
         }
-        return SyncBatch(ids, entries, definitions)
+        return SyncBatch(entryIds, entries, definitions)
     }
 
-    open fun markSynced(queueIds: List<Long>) = repository.deleteByIds(queueIds)
+    open fun markSynced(queueIds: List<Long>) {
+        repository.deleteByIds(queueIds)
+        notifyStatusChanged()
+    }
 
-    /** Manually kicks off a drain, e.g. from the toolbar indicator. */
-    open fun requestDrain() = scheduler.scheduleDrain()
+    /** Kicks off a drain because the user asked for one. */
+    open fun requestDrain() {
+        preferences.lastSyncRejection = ""
+        scheduler.scheduleDrain()
+        notifyStatusChanged()
+    }
 
     open fun pendingCount(): Long = repository.count()
 
     private fun resolveEntry(habit: Habit, uuid: String, dateString: String): SyncEntryPayload {
-        val entry = habit.originalEntries.get(parseIsoDate(dateString))
-        val completed =
-            if (habit.isNumerical) {
-                entry.value > 0
-            } else {
-                entry.value == Entry.YES_MANUAL || entry.value == Entry.YES_AUTO
-            }
+        val value = habit.originalEntries.get(parseIsoDate(dateString)).value
+        val completed = when {
+            value == Entry.SKIP || value == Entry.UNKNOWN -> false
+            !habit.isNumerical -> value == Entry.YES_MANUAL || value == Entry.YES_AUTO
+            habit.targetType == NumericalHabitType.AT_MOST -> value / 1000.0 <= habit.targetValue
+            // Any progress counts: the target may be for a week or a month.
+            else -> value > 0
+        }
         return if (completed) {
             SyncEntryPayload(
                 habitUuid = uuid,
                 habitName = habit.name,
                 date = dateString,
                 status = STATUS_COMPLETED,
-                value = if (habit.isNumerical) entry.value / 1000.0 else null
+                value = if (habit.isNumerical) value / 1000.0 else null
             )
         } else {
-            // NO, UNKNOWN and SKIP all map to "day absent on the server":
-            // the API cannot represent skips, and a delete correctly clears a
-            // previously synced completion that was later changed.
+            // Everything else maps to "day absent on the server", whose statistics
+            // count every row they have. A delete also clears a completion that was
+            // synced before and changed since.
             SyncEntryPayload(
                 habitUuid = uuid,
                 habitName = habit.name,

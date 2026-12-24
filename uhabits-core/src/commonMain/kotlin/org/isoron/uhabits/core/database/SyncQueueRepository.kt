@@ -18,6 +18,7 @@
  */
 package org.isoron.uhabits.core.database
 
+import org.isoron.platform.Synchronized
 import org.isoron.platform.io.Database
 import org.isoron.platform.io.StepResult
 import org.isoron.platform.io.begin
@@ -45,6 +46,9 @@ data class SyncQueueData(
  * The outbox is stored in its own database file rather than in the main one, so
  * that the schema and version of the main database always match upstream, and
  * backups remain interchangeable with the official app.
+ *
+ * Commands enqueue from the main thread while the worker reads from its own, and
+ * both share the prepared statements below, so every public method is synchronized.
  */
 class SyncQueueRepository(private val db: Database) {
 
@@ -99,6 +103,7 @@ class SyncQueueRepository(private val db: Database) {
         db.prepareStatement("DELETE FROM SyncQueue WHERE id = ?")
     }
 
+    @Synchronized
     fun enqueueEntryOp(habitUuid: String, entryDate: String, createdAt: Long): Long {
         deleteEntryDupStmt.reset()
         deleteEntryDupStmt.bindText(1, habitUuid)
@@ -107,6 +112,7 @@ class SyncQueueRepository(private val db: Database) {
         return insert(habitUuid, entryDate, OP_ENTRY, createdAt)
     }
 
+    @Synchronized
     fun enqueueDefinitionOp(habitUuid: String, createdAt: Long): Long {
         deleteDefinitionDupStmt.reset()
         deleteDefinitionDupStmt.bindText(1, habitUuid)
@@ -124,6 +130,7 @@ class SyncQueueRepository(private val db: Database) {
         return db.queryLong("SELECT last_insert_rowid()")
     }
 
+    @Synchronized
     fun findAll(limit: Int): List<SyncQueueData> {
         findAllStmt.reset()
         findAllStmt.bindInt(1, limit)
@@ -142,6 +149,7 @@ class SyncQueueRepository(private val db: Database) {
         return results
     }
 
+    @Synchronized
     fun count(): Long {
         countStmt.reset()
         countStmt.step()
@@ -150,7 +158,8 @@ class SyncQueueRepository(private val db: Database) {
         return result
     }
 
-    fun deleteByIds(ids: List<Long>) {
+    @Synchronized
+    fun deleteByIds(ids: List<Long>) = transaction {
         for (id in ids) {
             deleteByIdStmt.reset()
             deleteByIdStmt.bindLong(1, id)
@@ -158,11 +167,31 @@ class SyncQueueRepository(private val db: Database) {
         }
     }
 
+    /** Enqueues the definition of a habit and many of its entries at once. */
+    @Synchronized
+    fun enqueueHabit(habitUuid: String, entryDates: List<String>, createdAt: Long) = transaction {
+        enqueueDefinitionOp(habitUuid, createdAt)
+        for (date in entryDates) enqueueEntryOp(habitUuid, date, createdAt)
+    }
+
+    // Without a transaction, each statement waits for the disk on its own.
+    private inline fun transaction(block: () -> Unit) {
+        db.begin()
+        try {
+            block()
+        } catch (e: Throwable) {
+            db.run("ROLLBACK")
+            throw e
+        }
+        db.commit()
+    }
+
     /**
      * Moves pending operations out of the main database, where old builds of the
      * fork used to store them. Safe to repeat if interrupted, since enqueueing is
      * idempotent and the old table is only dropped after its rows are committed.
      */
+    @Synchronized
     fun importLegacyQueue(mainDb: Database) {
         val count = mainDb.queryInt(
             "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'SyncQueue'"

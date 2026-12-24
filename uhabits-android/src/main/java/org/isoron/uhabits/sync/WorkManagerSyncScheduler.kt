@@ -53,11 +53,12 @@ class WorkManagerSyncScheduler(
                 TimeUnit.MILLISECONDS
             )
             .build()
-        // APPEND_OR_REPLACE: if a drain is already running, chain another one
-        // after it, so rows enqueued mid-drain are picked up.
+        // REPLACE: any other policy leaves the new request waiting behind one that is
+        // backing off, for up to five hours. If a drain is running, it finishes the
+        // batch it is sending, and this one waits for it and takes over.
         WorkManager.getInstance(context).enqueueUniqueWork(
             DRAIN_WORK_NAME,
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            ExistingWorkPolicy.REPLACE,
             request
         )
     }

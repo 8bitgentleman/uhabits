@@ -23,7 +23,6 @@ import android.content.Context
 import android.view.Menu
 import android.view.MenuInflater
 import android.view.MenuItem
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SearchView
 import me.tatarka.inject.annotations.Inject
@@ -31,11 +30,15 @@ import org.isoron.uhabits.R
 import org.isoron.uhabits.core.models.HabitList
 import org.isoron.uhabits.core.preferences.Preferences
 import org.isoron.uhabits.core.sync.SyncEngine
+import org.isoron.uhabits.core.sync.SyncState
 import org.isoron.uhabits.core.ui.ThemeSwitcher
 import org.isoron.uhabits.core.ui.screens.habits.list.ListHabitsMenuBehavior
 import org.isoron.uhabits.inject.ActivityContext
 import org.isoron.uhabits.inject.ActivityScope
+import org.isoron.uhabits.sync.SyncStatusDialog
+import org.isoron.uhabits.sync.title
 import org.isoron.uhabits.utils.StyledResources
+import org.isoron.uhabits.utils.dismissCurrentAndShow
 
 @Inject
 @ActivityScope
@@ -49,6 +52,11 @@ class ListHabitsMenu(
     val activity = context as AppCompatActivity
     private var menu: Menu? = null
     private var isSearchActive = false
+
+    // Updates the icon in place. Rebuilding the menu would interrupt a search.
+    private val syncStatusListener = SyncEngine.StatusListener {
+        activity.runOnUiThread { menu?.let { updateSyncStatus(it) } }
+    }
 
     fun onCreate(inflater: MenuInflater, menu: Menu) {
         this.menu = menu
@@ -105,13 +113,25 @@ class ListHabitsMenu(
         // entire actionItems group.
         syncItem.isVisible = preferences.isSyncEnabled && !isSearchActive
         if (!syncItem.isVisible) return
+        val status = syncEngine.status
         syncItem.setIcon(
-            when {
-                preferences.lastSyncError.isNotEmpty() -> R.drawable.ic_action_sync_problem_dark
-                syncEngine.pendingCount() > 0 -> R.drawable.ic_action_sync_pending_dark
+            when (status.state) {
+                SyncState.PROBLEM, SyncState.NOT_CONFIGURED -> R.drawable.ic_action_sync_problem_dark
+                SyncState.PENDING, SyncState.SYNCING -> R.drawable.ic_action_sync_pending_dark
                 else -> R.drawable.ic_action_sync_done_dark
             }
         )
+        // Also what screen readers say
+        syncItem.title = "${activity.getString(R.string.sync_status)}: ${status.title(activity)}"
+    }
+
+    fun onAttached() {
+        syncEngine.addStatusListener(syncStatusListener)
+        menu?.let { updateSyncStatus(it) }
+    }
+
+    fun onDetached() {
+        syncEngine.removeStatusListener(syncStatusListener)
     }
 
     private fun updateArrows(menu: Menu) {
@@ -207,17 +227,7 @@ class ListHabitsMenu(
             }
 
             R.id.actionSyncStatus -> {
-                val error = preferences.lastSyncError
-                val message = when {
-                    error.isNotEmpty() ->
-                        "${activity.getString(R.string.sync_status_error)}: $error"
-                    syncEngine.pendingCount() > 0 ->
-                        activity.getString(R.string.sync_status_pending)
-                    else ->
-                        activity.getString(R.string.sync_status_synced)
-                }
-                Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
-                syncEngine.requestDrain()
+                SyncStatusDialog(activity, syncEngine).dismissCurrentAndShow()
                 return true
             }
 

@@ -152,13 +152,24 @@ open class Preferences(private val storage: Storage) {
         get() = storage.getString("pref_sync_base_url", "")
         set(value) {
             storage.putString("pref_sync_base_url", value)
+            onSyncServerChanged()
         }
 
     open var syncApiKey: String
         get() = storage.getString("pref_sync_key", "")
         set(value) {
             storage.putString("pref_sync_key", value)
+            onSyncServerChanged()
         }
+
+    open val isSyncConfigured: Boolean
+        get() = syncBaseUrl.isNotBlank() && syncApiKey.isNotBlank()
+
+    private fun onSyncServerChanged() {
+        // It was about the previous server
+        lastSyncError = ""
+        for (l in listeners) l.onSyncSettingsChanged()
+    }
 
     /** Unix time (millis) of the last successful outbox drain, or -1 if never. */
     open var lastSyncTimestamp: Long
@@ -172,6 +183,13 @@ open class Preferences(private val storage: Storage) {
         get() = storage.getString("last_sync_error", "")
         set(value) {
             storage.putString("last_sync_error", value)
+        }
+
+    /** Description of data that the server refused, or empty. Kept until the user has seen it. */
+    open var lastSyncRejection: String
+        get() = storage.getString("last_sync_rejection", "")
+        set(value) {
+            storage.putString("last_sync_rejection", value)
         }
 
     open fun removeListener(listener: Listener) {
