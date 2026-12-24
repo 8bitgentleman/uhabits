@@ -188,8 +188,11 @@ open class SyncEngine(
     private fun resolveEntry(habit: Habit, uuid: String, dateString: String): SyncEntryPayload {
         val entry = habit.originalEntries.get(parseIsoDate(dateString))
         val completed =
-            if (habit.isNumerical) entry.value > 0
-            else entry.value == Entry.YES_MANUAL || entry.value == Entry.YES_AUTO
+            if (habit.isNumerical) {
+                entry.value > 0
+            } else {
+                entry.value == Entry.YES_MANUAL || entry.value == Entry.YES_AUTO
+            }
         return if (completed) {
             SyncEntryPayload(
                 habitUuid = uuid,
