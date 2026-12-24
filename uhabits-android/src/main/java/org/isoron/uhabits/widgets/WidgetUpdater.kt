@@ -87,6 +87,7 @@ class WidgetUpdater(
             updateWidgets(modifiedHabitId, FrequencyWidgetProvider::class.java)
             updateWidgets(modifiedHabitId, TargetWidgetProvider::class.java)
             updateWidgets(null, TodayWidgetProvider::class.java)
+            updateWidgets(null, ParityWidgetProvider::class.java)
         }
     }
 

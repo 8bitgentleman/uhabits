@@ -226,6 +226,24 @@
         </receiver>
 
         <receiver
+            android:name=".widgets.ParityWidgetProvider"
+            android:exported="true"
+            android:label="@string/parity_widget">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_parity_info" />
+        </receiver>
+
+        <service
+            android:name=".widgets.ParityWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <receiver
             android:name=".widgets.TodayWidgetReceiver"
             android:exported="false" />
 

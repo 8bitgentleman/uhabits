@@ -18,6 +18,7 @@
  */
 package org.isoron.uhabits.core.ui.widgets
 
+import org.isoron.platform.time.LocalDate
 import org.isoron.platform.time.getToday
 import org.isoron.uhabits.core.models.Entry
 import org.isoron.uhabits.core.models.Frequency
@@ -32,6 +33,9 @@ data class TodayWidgetState(val rows: List<TodayWidgetRow>) {
     val completedCount: Int
         get() = rows.count { it.isCompleted }
 }
+
+/** How many of the habits that are active now were completed on a given day. */
+data class TodayWidgetDay(val date: LocalDate, val completedCount: Int)
 
 data class TodayWidgetRow(
     val habitId: Long,
@@ -76,6 +80,16 @@ object TodayWidgetPresenter {
         activeHabits.secondaryOrder = preferences.defaultSecondaryOrder
         val areQuestionMarksEnabled = preferences.areQuestionMarksEnabled
         return TodayWidgetState(activeHabits.mapNotNull { buildRow(it, areQuestionMarksEnabled) })
+    }
+
+    /** The last seven days, oldest first, ending today. */
+    fun buildWeek(habitList: HabitList): List<TodayWidgetDay> {
+        val activeHabits = habitList.getFiltered(HabitMatcher(isArchivedAllowed = false))
+        val today = getToday()
+        return (6 downTo 0).map { daysAgo ->
+            val date = today.minus(daysAgo)
+            TodayWidgetDay(date, activeHabits.count { it.computedEntries.get(date).completed })
+        }
     }
 
     private fun buildRow(habit: Habit, areQuestionMarksEnabled: Boolean): TodayWidgetRow? {

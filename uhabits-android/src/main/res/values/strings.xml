@@ -137,6 +137,12 @@
     <string name="today_widget_target_at_most">max %1$s</string>
     <string name="today_widget_per_week">%1$s/week</string>
     <string name="today_widget_per_month">%1$s/month</string>
+    <string name="parity_widget">Today (Parity style)</string>
+    <plurals name="parity_widget_hero">
+        <item quantity="one">%1$d of %2$d habit</item>
+        <item quantity="other">%1$d of %2$d habits</item>
+    </plurals>
+    <string name="parity_widget_week_description">Habits done on each of the last 7 days, ending today: %1$s</string>
     <string name="best_streaks">Best streaks</string>
     <string name="every_day">Every day</string>
     <string name="every_week">Every week</string>

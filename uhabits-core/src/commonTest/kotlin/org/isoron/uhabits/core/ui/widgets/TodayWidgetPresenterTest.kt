@@ -170,6 +170,22 @@ class TodayWidgetPresenterTest : BaseUnitTest() {
         assertTrue(state.rows.all { it.status == TodayWidgetStatus.NOT_DONE })
     }
 
+    @Test
+    fun testWeek() {
+        val habits = listOf("A", "B", "Archived").map { addHabit(it) }
+        for (h in habits) h.originalEntries.add(Entry(getToday().minus(6), Entry.YES_MANUAL))
+        habits[0].originalEntries.add(Entry(getToday().minus(7), Entry.YES_MANUAL))
+        habits[0].originalEntries.add(Entry(getToday(), Entry.YES_MANUAL))
+        habits[1].originalEntries.add(Entry(getToday(), Entry.NO))
+        habits[2].isArchived = true
+        for (h in habits) h.recompute()
+
+        val week = TodayWidgetPresenter.buildWeek(habitList)
+        assertEquals(listOf(2, 0, 0, 0, 0, 0, 1), week.map { it.completedCount })
+        assertEquals(getToday().minus(6), week.first().date)
+        assertEquals(getToday(), week.last().date)
+    }
+
     private fun buildState() = TodayWidgetPresenter.buildState(habitList, preferences)
 
     private fun assertStatus(status: TodayWidgetStatus, isCompleted: Boolean) {
