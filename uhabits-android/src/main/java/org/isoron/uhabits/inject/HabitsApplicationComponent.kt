@@ -133,7 +133,10 @@ abstract class HabitsApplicationComponent(
 
     @AppScope
     @Provides
-    open fun syncQueueRepository(): SyncQueueRepository = SyncQueueRepository(providedDb)
+    open fun syncQueueRepository(): SyncQueueRepository =
+        SyncQueueRepository(AndroidDatabase(DatabaseUtils.openSyncDatabase(appContext))).apply {
+            importLegacyQueue(providedDb)
+        }
 
     @AppScope
     @Provides

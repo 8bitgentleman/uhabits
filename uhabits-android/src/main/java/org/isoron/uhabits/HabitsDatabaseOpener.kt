@@ -25,6 +25,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import kotlinx.coroutines.runBlocking
 import org.isoron.platform.io.migrateTo
 import org.isoron.platform.io.setVersion
+import org.isoron.uhabits.core.database.LegacyForkDatabase
 import org.isoron.uhabits.core.database.UnsupportedDatabaseVersionException
 import org.isoron.uhabits.database.AndroidDatabase
 
@@ -33,6 +34,13 @@ class HabitsDatabaseOpener(
     private val databaseFilename: String,
     private val version: Int
 ) : SQLiteOpenHelper(context, databaseFilename, null, version) {
+
+    override fun onConfigure(db: SQLiteDatabase) {
+        super.onConfigure(db)
+        // Runs before SQLiteOpenHelper compares versions, so that rewinding the
+        // version causes onUpgrade to be called.
+        LegacyForkDatabase.rewindIfNeeded(AndroidDatabase(db))
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.disableWriteAheadLogging()

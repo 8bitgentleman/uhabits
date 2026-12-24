@@ -52,6 +52,7 @@ class HabitsApplication : Application() {
         if (isTestMode()) {
             val db = DatabaseUtils.getDatabaseFile(context)
             if (db.exists()) db.delete()
+            DatabaseUtils.getSyncDatabaseFile(context).delete()
         }
 
         try {

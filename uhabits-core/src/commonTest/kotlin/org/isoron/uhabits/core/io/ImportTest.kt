@@ -119,6 +119,17 @@ class ImportTest : BaseUnitTest() {
     }
 
     @Test
+    fun testLoopDBFromLegacyForkBuild() = runTest {
+        importFromFile("databases/026-fork.db")
+        assertEquals(9, habitList.size())
+        val habit = habitList.getByPosition(0)
+        assertEquals("Wake up early", habit.name)
+        assertEquals("", habit.category)
+        assertTrue(isChecked(habit, 2016, 3, 14))
+        assertFalse(isChecked(habit, 2016, 3, 17))
+    }
+
+    @Test
     fun testRewireDB() = runTest {
         importFromFile("rewire.db")
         assertEquals(3, habitList.size())

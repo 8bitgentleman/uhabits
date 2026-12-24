@@ -49,6 +49,20 @@ object DatabaseUtils {
             return databaseFilename
         }
 
+    @JvmStatic
+    fun getSyncDatabaseFile(context: Context): File =
+        context.getDatabasePath(if (isTestMode()) "test-sync.db" else "uhabits-sync.db")
+
+    /**
+     * Opens the database that holds the sync outbox. It is separate from the main
+     * database, and is not included in backups.
+     */
+    fun openSyncDatabase(context: Context): SQLiteDatabase {
+        val file = getSyncDatabaseFile(context)
+        file.parentFile?.mkdirs()
+        return SQLiteDatabase.openOrCreateDatabase(file, null)
+    }
+
     fun initializeDatabase(context: Context?) {
         opener = HabitsDatabaseOpener(
             context!!,

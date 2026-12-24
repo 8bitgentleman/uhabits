@@ -20,7 +20,12 @@ package org.isoron.uhabits.core.database
 
 import org.isoron.platform.io.Database
 import org.isoron.platform.io.StepResult
+import org.isoron.platform.io.begin
+import org.isoron.platform.io.commit
+import org.isoron.platform.io.query
+import org.isoron.platform.io.queryInt
 import org.isoron.platform.io.queryLong
+import org.isoron.platform.io.run
 
 data class SyncQueueData(
     var id: Long? = null,
@@ -36,12 +41,30 @@ data class SyncQueueData(
  * the current definition of habit_uuid". Rows store only keys, never values;
  * the current value is resolved against the habit list at drain time, so
  * enqueueing is naturally idempotent and later edits win.
+ *
+ * The outbox is stored in its own database file rather than in the main one, so
+ * that the schema and version of the main database always match upstream, and
+ * backups remain interchangeable with the official app.
  */
 class SyncQueueRepository(private val db: Database) {
 
     companion object {
         const val OP_ENTRY = 1
         const val OP_DEFINITION = 2
+    }
+
+    init {
+        db.run(
+            """CREATE TABLE IF NOT EXISTS SyncQueue(
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               habit_uuid TEXT NOT NULL,
+               entry_date TEXT,
+               op_type INTEGER NOT NULL,
+               created_at INTEGER NOT NULL)"""
+        )
+        db.run(
+            "CREATE INDEX IF NOT EXISTS idx_sync_queue_uuid ON SyncQueue(habit_uuid, entry_date)"
+        )
     }
 
     private val deleteEntryDupStmt by lazy {
@@ -133,5 +156,31 @@ class SyncQueueRepository(private val db: Database) {
             deleteByIdStmt.bindLong(1, id)
             deleteByIdStmt.step()
         }
+    }
+
+    /**
+     * Moves pending operations out of the main database, where old builds of the
+     * fork used to store them. Safe to repeat if interrupted, since enqueueing is
+     * idempotent and the old table is only dropped after its rows are committed.
+     */
+    fun importLegacyQueue(mainDb: Database) {
+        val count = mainDb.queryInt(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'SyncQueue'"
+        )
+        if (count == 0) return
+        db.begin()
+        mainDb.query(
+            "SELECT habit_uuid, entry_date, op_type, created_at FROM SyncQueue ORDER BY id"
+        ) { stmt ->
+            val habitUuid = stmt.getText(0)
+            val entryDate = stmt.getTextOrNull(1)
+            val createdAt = stmt.getLong(3)
+            when (stmt.getInt(2)) {
+                OP_ENTRY -> if (entryDate != null) enqueueEntryOp(habitUuid, entryDate, createdAt)
+                OP_DEFINITION -> enqueueDefinitionOp(habitUuid, createdAt)
+            }
+        }
+        db.commit()
+        mainDb.run("DROP TABLE SyncQueue")
     }
 }

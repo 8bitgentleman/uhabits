@@ -34,6 +34,7 @@ import org.isoron.uhabits.core.commands.CommandRunner
 import org.isoron.uhabits.core.commands.CreateHabitCommand
 import org.isoron.uhabits.core.commands.EditHabitCommand
 import org.isoron.uhabits.core.database.HabitData
+import org.isoron.uhabits.core.database.LegacyForkDatabase
 import org.isoron.uhabits.core.models.Entry
 import org.isoron.uhabits.core.models.HabitList
 import org.isoron.uhabits.core.models.ModelFactory
@@ -76,6 +77,7 @@ class LoopDBImporter(
 
     override suspend fun importHabitsFromFile(file: UserFile) {
         val db = opener.open(file.pathString)
+        LegacyForkDatabase.rewindIfNeeded(db)
         db.migrateTo(DATABASE_VERSION) { version ->
             val filename = org.isoron.platform.io.format("%02d.sql", version)
             fileOpener.openResourceFile("migrations/$filename").lines().joinToString("\n")
