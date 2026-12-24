@@ -36,27 +36,36 @@ fun SyncStatus.title(context: Context): String = context.getString(
     }
 )
 
-/** Everything there is to say, one fact per line. */
-fun SyncStatus.details(context: Context, now: Long = System.currentTimeMillis()): String {
-    val lines = mutableListOf<String>()
-    if (error.isNotEmpty()) lines += error
-    if (rejection.isNotEmpty()) lines += context.getString(R.string.sync_rejected, rejection)
-    if (pending > 0) {
-        lines += context.resources.getQuantityString(
-            R.plurals.sync_pending_changes,
-            pending.toInt(),
-            pending.toInt()
-        )
-    }
-    lines += if (lastSuccess <= 0) {
-        context.getString(R.string.sync_never)
-    } else {
-        val time = DateUtils.getRelativeTimeSpanString(
-            lastSuccess.coerceAtMost(now),
-            now,
-            DateUtils.MINUTE_IN_MILLIS
-        )
-        context.getString(R.string.sync_last_success, time)
-    }
-    return lines.joinToString("\n\n")
+/** The most important facts, short enough for the settings screen. */
+fun SyncStatus.summary(context: Context): String {
+    val problem = error.ifEmpty { rejection }
+    return listOf(problem.ifEmpty { pendingText(context) }, lastSuccessText(context))
+        .filter { it.isNotEmpty() }
+        .joinToString("\n")
+}
+
+/** Everything there is to say. */
+fun SyncStatus.details(context: Context): String {
+    val rejectionText =
+        if (rejection.isEmpty()) "" else context.getString(R.string.sync_rejected, rejection)
+    return listOf(error, rejectionText, pendingText(context), lastSuccessText(context))
+        .filter { it.isNotEmpty() }
+        .joinToString("\n\n")
+}
+
+private fun SyncStatus.pendingText(context: Context): String {
+    if (pending == 0L) return ""
+    val count = pending.toInt()
+    return context.resources.getQuantityString(R.plurals.sync_pending_changes, count, count)
+}
+
+private fun SyncStatus.lastSuccessText(context: Context): String {
+    if (lastSuccess <= 0) return context.getString(R.string.sync_never)
+    val now = System.currentTimeMillis()
+    val time = DateUtils.getRelativeTimeSpanString(
+        lastSuccess.coerceAtMost(now),
+        now,
+        DateUtils.MINUTE_IN_MILLIS
+    )
+    return context.getString(R.string.sync_last_success, time)
 }

@@ -91,7 +91,7 @@ class SyncSettings(
         enabled.isEnabled = isConfigured || prefs.isSyncEnabled
         status.isVisible = prefs.isSyncEnabled
         status.title = current.title(context)
-        status.summary = current.details(context)
+        status.summary = current.summary(context)
         fullHistory.isEnabled = isConfigured && prefs.isSyncEnabled && !isEnqueueing
     }
 
