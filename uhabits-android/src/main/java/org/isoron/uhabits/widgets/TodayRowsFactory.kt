@@ -26,13 +26,14 @@ import org.isoron.uhabits.core.ui.widgets.TodayWidgetPresenter
 import org.isoron.uhabits.core.ui.widgets.TodayWidgetRow
 
 /**
- * One row for each habit that is active today. Except for [onCreate], methods run on a binder
+ * One row for each active habit, or only for those needed today. Except for [onCreate], methods run on a binder
  * thread, so they only read from an immutable snapshot of the habits, taken when the data set
  * changes.
  */
 internal abstract class TodayRowsFactory(
     protected val context: Context,
-    private val rowLayout: Int
+    private val rowLayout: Int,
+    private val onlyNeeded: Boolean = false
 ) : RemoteViewsService.RemoteViewsFactory {
     protected val component = (context.applicationContext as HabitsApplication).component
 
@@ -46,7 +47,9 @@ internal abstract class TodayRowsFactory(
     override fun onDestroy() {}
 
     override fun onDataSetChanged() {
-        rows = TodayWidgetPresenter.buildState(component.habitList, component.preferences).rows
+        rows = TodayWidgetPresenter
+            .buildState(component.habitList, component.preferences, onlyNeeded)
+            .rows
     }
 
     override fun getCount(): Int = rows.size

@@ -18,6 +18,8 @@
  */
 package org.isoron.uhabits.core.ui.widgets
 
+import org.isoron.platform.time.DayOfWeek
+import org.isoron.platform.time.LocalDate
 import org.isoron.platform.time.getToday
 import org.isoron.platform.time.setToday
 import org.isoron.uhabits.core.BaseUnitTest
@@ -26,6 +28,8 @@ import org.isoron.uhabits.core.models.Frequency
 import org.isoron.uhabits.core.models.Habit
 import org.isoron.uhabits.core.models.HabitList
 import org.isoron.uhabits.core.models.NumericalHabitType
+import org.isoron.uhabits.core.models.Reminder
+import org.isoron.uhabits.core.models.WeekdayList
 import org.isoron.uhabits.core.preferences.MemoryStorage
 import org.isoron.uhabits.core.preferences.Preferences
 import kotlin.test.BeforeTest
@@ -182,8 +186,80 @@ class TodayWidgetPresenterTest : BaseUnitTest() {
 
         val week = TodayWidgetPresenter.buildWeek(habitList)
         assertEquals(listOf(2, 0, 0, 0, 0, 0, 1), week.map { it.completedCount })
+        assertTrue(week.all { it.totalCount == 2 })
         assertEquals(getToday().minus(6), week.first().date)
         assertEquals(getToday(), week.last().date)
+    }
+
+    private fun neededToday() =
+        TodayWidgetPresenter.buildState(habitList, preferences, onlyNeeded = true).rows.map { it.name }
+
+    @Test
+    fun testNeededOnReminderDays() {
+        // As in the reminder settings, starting on Saturday
+        fun only(day: DayOfWeek) =
+            WeekdayList(BooleanArray(7) { it == (day.daysSinceSunday + 1) % 7 })
+
+        val today = getToday()
+        addHabit("Today").reminder = Reminder(8, 0, only(today.dayOfWeek))
+        val other = addHabit("Yesterday")
+        other.reminder = Reminder(8, 0, only(today.minus(1).dayOfWeek))
+        addHabit("No reminder")
+        assertEquals(listOf("Today", "No reminder"), neededToday())
+        assertEquals(3, buildState().rows.size)
+
+        val week = TodayWidgetPresenter.buildWeek(habitList)
+        assertEquals(listOf(1, 1, 1, 1, 1, 2, 2), week.map { it.totalCount })
+
+        // Done regardless
+        setValue(other, Entry.YES_MANUAL)
+        assertEquals(listOf("Today", "Yesterday", "No reminder"), neededToday())
+
+        setToday(today.plus(6))
+        assertEquals(listOf("Yesterday", "No reminder"), neededToday())
+    }
+
+    @Test
+    fun testNotNeededAfterGoalIsMet() {
+        val habit = addHabit("Gym")
+        habit.frequency = Frequency(2, 7)
+        habit.originalEntries.add(Entry(getToday().minus(2), Entry.YES_MANUAL))
+        habit.recompute()
+        assertEquals(listOf("Gym"), neededToday())
+
+        // Doing it today does not hide it today, but tomorrow
+        setValue(habit, Entry.YES_MANUAL)
+        assertEquals(listOf("Gym"), neededToday())
+        setToday(getToday().plus(1))
+        habit.recompute()
+        assertTrue(neededToday().isEmpty())
+    }
+
+    @Test
+    fun testNumericalNotNeededAfterGoalIsMet() {
+        setToday(LocalDate(2015, 1, 21)) // Wednesday
+        val atLeast = addNumericalHabit(NumericalHabitType.AT_LEAST)
+        val atMost = addNumericalHabit(NumericalHabitType.AT_MOST)
+        val daily = addNumericalHabit(NumericalHabitType.AT_LEAST)
+        atLeast.name = "At least"
+        atMost.name = "At most"
+        daily.name = "Daily"
+        for (h in listOf(atLeast, atMost)) h.frequency = Frequency.WEEKLY
+        for (h in listOf(atLeast, atMost, daily)) {
+            h.targetValue = 10.0
+            h.originalEntries.add(Entry(getToday().minus(1), 9000))
+            // Previous week
+            h.originalEntries.add(Entry(getToday().minus(6), 50000))
+            h.recompute()
+        }
+        assertEquals(listOf("At least", "At most", "Daily"), neededToday())
+
+        atLeast.originalEntries.add(Entry(getToday().minus(1), 10000))
+        atLeast.recompute()
+        assertEquals(listOf("At most", "Daily"), neededToday())
+
+        setToday(getToday().plus(7))
+        assertEquals(listOf("At least", "At most", "Daily"), neededToday())
     }
 
     private fun buildState() = TodayWidgetPresenter.buildState(habitList, preferences)

@@ -84,7 +84,7 @@
             android:fontFamily="sans-serif"
             android:gravity="center"
             android:padding="16dp"
-            android:text="@string/no_habits_found"
+            android:text="@string/parity_widget_empty"
             android:textColor="@color/parity_widget_soft_ink"
             android:textFontWeight="500"
             android:textSize="14sp"

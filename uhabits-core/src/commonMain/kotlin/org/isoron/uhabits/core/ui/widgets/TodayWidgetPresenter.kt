@@ -19,6 +19,7 @@
 package org.isoron.uhabits.core.ui.widgets
 
 import org.isoron.platform.time.LocalDate
+import org.isoron.platform.time.getFirstWeekday
 import org.isoron.platform.time.getToday
 import org.isoron.uhabits.core.models.Entry
 import org.isoron.uhabits.core.models.Frequency
@@ -34,8 +35,8 @@ data class TodayWidgetState(val rows: List<TodayWidgetRow>) {
         get() = rows.count { it.isCompleted }
 }
 
-/** How many of the habits that are active now were completed on a given day. */
-data class TodayWidgetDay(val date: LocalDate, val completedCount: Int)
+/** How many of the habits that were needed on a given day were completed. */
+data class TodayWidgetDay(val date: LocalDate, val completedCount: Int, val totalCount: Int)
 
 data class TodayWidgetRow(
     val habitId: Long,
@@ -74,12 +75,22 @@ enum class TodayWidgetStatus {
  * are sorted in the same way as in the main screen.
  */
 object TodayWidgetPresenter {
-    fun buildState(habitList: HabitList, preferences: Preferences): TodayWidgetState {
+    /** If [onlyNeeded] is set, leaves out habits that ask for nothing today. See [isNeededOn]. */
+    fun buildState(
+        habitList: HabitList,
+        preferences: Preferences,
+        onlyNeeded: Boolean = false
+    ): TodayWidgetState {
         val activeHabits = habitList.getFiltered(HabitMatcher(isArchivedAllowed = false))
         activeHabits.primaryOrder = preferences.defaultPrimaryOrder
         activeHabits.secondaryOrder = preferences.defaultSecondaryOrder
         val areQuestionMarksEnabled = preferences.areQuestionMarksEnabled
-        return TodayWidgetState(activeHabits.mapNotNull { buildRow(it, areQuestionMarksEnabled) })
+        val today = getToday()
+        return TodayWidgetState(
+            activeHabits
+                .filter { !onlyNeeded || isNeededOn(it, today) }
+                .mapNotNull { buildRow(it, areQuestionMarksEnabled) }
+        )
     }
 
     /** The last seven days, oldest first, ending today. */
@@ -88,8 +99,41 @@ object TodayWidgetPresenter {
         val today = getToday()
         return (6 downTo 0).map { daysAgo ->
             val date = today.minus(daysAgo)
-            TodayWidgetDay(date, activeHabits.count { it.computedEntries.get(date).completed })
+            val needed = activeHabits.filter { isNeededOn(it, date) }
+            TodayWidgetDay(date, needed.count { it.isCompletedOn(date) }, needed.size)
         }
+    }
+
+    /**
+     * Whether there is something to do for a habit on a given day. There is not if its reminder is
+     * for other days of the week, or if its weekly or monthly goal has already been met. A habit
+     * that was done anyway always counts. Without a reminder, every day is suitable.
+     */
+    fun isNeededOn(habit: Habit, date: LocalDate): Boolean {
+        val value = habit.originalEntries.get(date).value
+        val isDone = if (habit.isNumerical) value > 0 && value != Entry.SKIP else value == Entry.YES_MANUAL
+        return isDone || (isReminderDay(habit, date) && !isGoalMetBefore(habit, date))
+    }
+
+    private fun isReminderDay(habit: Habit, date: LocalDate): Boolean {
+        val days = habit.reminder?.days ?: return true
+        // The first element is Saturday
+        return days.toArray()[(date.dayOfWeek.daysSinceSunday + 1) % 7]
+    }
+
+    private fun isGoalMetBefore(habit: Habit, date: LocalDate): Boolean {
+        if (!habit.isNumerical) return habit.computedEntries.get(date).value == Entry.YES_AUTO
+        val denominator = habit.frequency.denominator
+        if (denominator <= 1 || habit.targetType != NumericalHabitType.AT_LEAST) return false
+        // Same periods as in EntryList.recomputeCompletion
+        val isWeekly = denominator <= 7
+        val start = if (isWeekly) date.startOfWeek(getFirstWeekday()) else date.startOfMonth()
+        if (start == date) return false
+        val entries = habit.originalEntries.getByInterval(start, date.minus(1))
+        val skippedDays = entries.count { it.value == Entry.SKIP }
+        val target = habit.targetValue / denominator * ((if (isWeekly) 7 else 30) - skippedDays)
+        val sum = entries.filter { it.value > 0 && it.value != Entry.SKIP }.sumOf { it.value / 1000.0 }
+        return sum >= target
     }
 
     private fun buildRow(habit: Habit, areQuestionMarksEnabled: Boolean): TodayWidgetRow? {

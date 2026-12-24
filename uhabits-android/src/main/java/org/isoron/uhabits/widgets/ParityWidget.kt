@@ -36,7 +36,7 @@ import java.util.Locale
 import kotlin.math.max
 
 /**
- * The habits of today, in the visual style of the Parity launcher. Parity draws a card with a
+ * The habits that need something today, in the visual style of the Parity launcher. Parity draws a card with a
  * title around every widget and rounds its corners, so this widget is only the body of a card.
  *
  * Colors are resources, which the launcher resolves by itself. They follow the light or dark
@@ -65,7 +65,7 @@ class ParityWidget(context: Context, widgetId: Int) : BaseWidget(context, widget
 
     override fun getRemoteViews(width: Int, height: Int): RemoteViews {
         val habitList = (context.applicationContext as HabitsApplication).component.habitList
-        val state = TodayWidgetPresenter.buildState(habitList, prefs)
+        val state = TodayWidgetPresenter.buildState(habitList, prefs, onlyNeeded = true)
         val total = state.rows.size
         val density = context.resources.displayMetrics.density
         // Zero if the launcher does not tell
@@ -88,7 +88,7 @@ class ParityWidget(context: Context, widgetId: Int) : BaseWidget(context, widget
             context.getString(R.string.today_widget_progress_description, state.completedCount, total)
         )
         views.setViewVisibility(R.id.parityWidgetWeek, if (isShort) View.GONE else View.VISIBLE)
-        if (!isShort) addWeek(views, TodayWidgetPresenter.buildWeek(habitList), total)
+        if (!isShort) addWeek(views, TodayWidgetPresenter.buildWeek(habitList))
 
         val openApp = getOnClickPendingIntent(context)
         views.setOnClickPendingIntent(R.id.parityWidgetHeader, openApp)
@@ -107,7 +107,7 @@ class ParityWidget(context: Context, widgetId: Int) : BaseWidget(context, widget
         return views
     }
 
-    private fun addWeek(views: RemoteViews, week: List<TodayWidgetDay>, total: Int) {
+    private fun addWeek(views: RemoteViews, week: List<TodayWidgetDay>) {
         val formatter = JavaLocalDateFormatter(Locale.getDefault())
         views.removeAllViews(R.id.parityWidgetWeek)
         for ((index, day) in week.withIndex()) {
@@ -117,7 +117,7 @@ class ParityWidget(context: Context, widgetId: Int) : BaseWidget(context, widget
                 R.id.parityWidgetBar,
                 if (isToday) R.drawable.parity_widget_bar_today else R.drawable.parity_widget_bar
             )
-            val level = getLevel(day.completedCount, total)
+            val level = getLevel(day)
             dayViews.setInt(R.id.parityWidgetBar, "setImageLevel", level)
             // Past bars are translucent, so the baseline would be visible behind them
             dayViews.setInt(
@@ -132,14 +132,20 @@ class ParityWidget(context: Context, widgetId: Int) : BaseWidget(context, widget
             R.id.parityWidgetWeek,
             context.getString(
                 R.string.parity_widget_week_description,
-                week.joinToString { it.completedCount.toString() }
+                week.joinToString {
+                    context.getString(R.string.today_widget_progress, it.completedCount, it.totalCount)
+                }
             )
         )
     }
 
     /** Height of a bar, as the level of a ScaleDrawable. Shorter bars would not look round. */
-    private fun getLevel(completed: Int, total: Int): Int =
-        if (completed == 0 || total == 0) 0 else max(1500, MAX_LEVEL * completed / total)
+    private fun getLevel(day: TodayWidgetDay): Int =
+        if (day.completedCount == 0) {
+            0
+        } else {
+            max(1500, MAX_LEVEL * day.completedCount / day.totalCount)
+        }
 
     companion object {
         private const val MAX_LEVEL = 10000

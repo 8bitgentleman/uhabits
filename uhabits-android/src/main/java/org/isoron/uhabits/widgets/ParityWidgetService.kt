@@ -41,7 +41,7 @@ class ParityWidgetService : RemoteViewsService() {
 internal class ParityRemoteViewsFactory(
     context: Context,
     private val isNarrow: Boolean
-) : TodayRowsFactory(context, R.layout.parity_widget_row) {
+) : TodayRowsFactory(context, R.layout.parity_widget_row, onlyNeeded = true) {
 
     private val text = TodayWidgetText(context)
 
