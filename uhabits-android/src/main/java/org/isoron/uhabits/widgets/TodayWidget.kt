@@ -25,7 +25,6 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.view.View
 import android.widget.RemoteViews
 import org.isoron.uhabits.HabitsApplication
 import org.isoron.uhabits.R
@@ -37,9 +36,6 @@ import org.isoron.uhabits.core.ui.widgets.TodayWidgetPresenter
  * [TodayWidgetService] and the clicks on them are handled by [TodayWidgetReceiver].
  */
 class TodayWidget(context: Context, widgetId: Int) : BaseWidget(context, widgetId, false) {
-    override val defaultHeight: Int = 0
-    override val defaultWidth: Int = 0
-
     override fun getOnClickPendingIntent(context: Context): PendingIntent? =
         PendingIntent.getActivity(
             context,
@@ -47,15 +43,6 @@ class TodayWidget(context: Context, widgetId: Int) : BaseWidget(context, widgetI
             Intent(context, ListHabitsActivity::class.java),
             FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT
         )
-
-    override fun refreshData(widgetView: View) {
-        // unused
-    }
-
-    override fun buildView(): View? {
-        // unused
-        return null
-    }
 
     override fun getRemoteViews(width: Int, height: Int): RemoteViews {
         val habitList = (context.applicationContext as HabitsApplication).component.habitList

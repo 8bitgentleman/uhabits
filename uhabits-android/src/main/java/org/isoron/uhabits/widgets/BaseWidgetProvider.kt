@@ -168,10 +168,7 @@ abstract class BaseWidgetProvider : AppWidgetProvider() {
             manager: AppWidgetManager,
             widget: BaseWidget
         ) {
-            val landscape = widget.landscapeRemoteViews
-            val portrait = widget.portraitRemoteViews
-            val views = RemoteViews(landscape, portrait)
-            manager.updateAppWidget(widget.id, views)
+            manager.updateAppWidget(widget.id, widget.remoteViews)
         }
     }
 }

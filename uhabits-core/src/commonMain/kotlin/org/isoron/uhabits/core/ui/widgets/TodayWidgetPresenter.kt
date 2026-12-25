@@ -136,7 +136,7 @@ object TodayWidgetPresenter {
         return sum >= target
     }
 
-    private fun buildRow(habit: Habit, areQuestionMarksEnabled: Boolean): TodayWidgetRow? {
+    fun buildRow(habit: Habit, areQuestionMarksEnabled: Boolean): TodayWidgetRow? {
         val id = habit.id ?: return null
         val entry = habit.computedEntries.get(getToday())
         return TodayWidgetRow(

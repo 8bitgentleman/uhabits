@@ -43,9 +43,6 @@ import kotlin.math.max
  * mode and the wallpaper colors of the phone without having to update the widget.
  */
 class ParityWidget(context: Context, widgetId: Int) : BaseWidget(context, widgetId, false) {
-    override val defaultHeight: Int = 0
-    override val defaultWidth: Int = 0
-
     override fun getOnClickPendingIntent(context: Context): PendingIntent? =
         PendingIntent.getActivity(
             context,
@@ -53,15 +50,6 @@ class ParityWidget(context: Context, widgetId: Int) : BaseWidget(context, widget
             Intent(context, ListHabitsActivity::class.java),
             FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT
         )
-
-    override fun refreshData(widgetView: View) {
-        // unused
-    }
-
-    override fun buildView(): View? {
-        // unused
-        return null
-    }
 
     override fun getRemoteViews(width: Int, height: Int): RemoteViews {
         val habitList = (context.applicationContext as HabitsApplication).component.habitList
@@ -73,6 +61,7 @@ class ParityWidget(context: Context, widgetId: Int) : BaseWidget(context, widget
         val isShort = height > 0 && height / density < MIN_HEIGHT_FOR_WEEK
 
         val views = RemoteViews(context.packageName, R.layout.parity_widget)
+        views.setInt(R.id.parityWidgetGround, "setImageAlpha", preferedBackgroundAlpha)
         views.setViewVisibility(R.id.parityWidgetHeader, if (total == 0) View.GONE else View.VISIBLE)
         views.setTextViewText(
             R.id.parityWidgetHero,

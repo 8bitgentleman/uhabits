@@ -18,6 +18,7 @@
  */
 package org.isoron.uhabits
 
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -88,9 +89,14 @@ open class BaseViewTest : BaseAndroidTest() {
         widget.setDimensions(
             WidgetDimensions(width, height, width, height)
         )
-        val view = FrameLayout(targetContext)
+        // The expected images are in light mode
+        val context = targetContext.createConfigurationContext(
+            Configuration().apply { uiMode = Configuration.UI_MODE_NIGHT_NO }
+        )
+        context.resources.displayMetrics.setTo(targetContext.resources.displayMetrics)
+        val view = FrameLayout(context)
         val remoteViews = widget.portraitRemoteViews
-        view.addView(remoteViews.apply(targetContext, view))
+        view.addView(remoteViews.apply(context, view))
         measureView(view, width.toFloat(), height.toFloat())
         return view
     }

@@ -25,7 +25,7 @@
                     android:targetCellHeight="2"
                     android:minResizeWidth="40dp"
                     android:minResizeHeight="100dp"
-                    android:initialLayout="@layout/widget_graph"
+                    android:initialLayout="@layout/parity_chart_widget"
                     android:previewImage="@drawable/widget_preview_history"
                     android:resizeMode="horizontal|vertical"
                     android:updatePeriodMillis="3600000"

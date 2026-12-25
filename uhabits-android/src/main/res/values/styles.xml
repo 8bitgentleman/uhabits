@@ -58,7 +58,6 @@
         <item name="toolbarPopupTheme">@style/ThemeOverlay.AppCompat.Light</item>
         <item name="useHabitColorAsPrimary">true</item>
         <item name="widgetBackgroundAlpha">1</item>
-        <item name="widgetShadowAlpha">0.25</item>
         <item name="windowActionModeOverlay">true</item>
         <item name="windowBackgroundColor">@color/grey_200</item>
         <item name="android:colorBackground">@color/color_background</item>
@@ -105,7 +104,6 @@
         <item name="toolbarPopupTheme">@style/ThemeOverlay.AppCompat</item>
         <item name="useHabitColorAsPrimary">false</item>
         <item name="widgetBackgroundAlpha">1</item>
-        <item name="widgetShadowAlpha">0.25</item>
         <item name="windowActionModeOverlay">true</item>
         <item name="windowBackgroundColor">@color/grey_900</item>
         <item name="buttonBarNegativeButtonStyle">@style/DialogButtonStyle</item>
@@ -172,7 +170,6 @@
         <item name="contrast80">@color/grey_800</item>
         <item name="contrast100">@color/white</item>
         <item name="palette">@array/transparentWidgetPalette</item>
-        <item name="widgetShadowAlpha">0</item>
     </style>
 
     <style name="DialogButtonStyle" parent="Widget.MaterialComponents.Button.TextButton.Dialog">

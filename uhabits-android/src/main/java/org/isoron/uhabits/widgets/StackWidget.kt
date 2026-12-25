@@ -24,7 +24,6 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.view.View
 import android.widget.RemoteViews
 import org.isoron.platform.utils.StringUtils
 import org.isoron.uhabits.core.models.Habit
@@ -36,19 +35,7 @@ class StackWidget(
     private val habits: List<Habit>,
     stacked: Boolean = true
 ) : BaseWidget(context, widgetId, stacked) {
-    override val defaultHeight: Int = 0
-    override val defaultWidth: Int = 0
-
     override fun getOnClickPendingIntent(context: Context): PendingIntent? = null
-
-    override fun refreshData(v: View) {
-        // unused
-    }
-
-    override fun buildView(): View? {
-        // unused
-        return null
-    }
 
     override fun getRemoteViews(width: Int, height: Int): RemoteViews {
         val manager = AppWidgetManager.getInstance(context)

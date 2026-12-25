@@ -47,7 +47,6 @@
 
     <attr name="toolbarPopupTheme" format="reference"/>
 
-    <attr name="widgetShadowAlpha" format="float"/>
     <attr name="widgetBackgroundAlpha" format="float"/>
     <attr name="palette" format="reference"/>
 

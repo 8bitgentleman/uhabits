@@ -16,23 +16,23 @@
  * You should have received a copy of the GNU General Public License along
  * with this program. If not, see <http://www.gnu.org/licenses/>.
  */
-
 package org.isoron.uhabits.widgets
 
 import android.app.PendingIntent
 import android.content.Context
-import android.view.View
-import org.isoron.uhabits.widgets.views.EmptyWidgetView
+import android.widget.RemoteViews
+import org.isoron.uhabits.R
 
+/** Card without contents, shown in a stack while a habit is loading. */
 class EmptyWidget(
     context: Context,
-    widgetId: Int,
-    stacked: Boolean = false
-) : BaseWidget(context, widgetId, stacked) {
-    override val defaultHeight: Int = 200
-    override val defaultWidth: Int = 200
-
+    widgetId: Int
+) : BaseWidget(context, widgetId, true) {
     override fun getOnClickPendingIntent(context: Context): PendingIntent? = null
-    override fun refreshData(v: View) {}
-    override fun buildView() = EmptyWidgetView(context)
+
+    override fun getRemoteViews(width: Int, height: Int): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.parity_chart_widget)
+        views.setImageViewResource(R.id.parityWidgetGround, R.drawable.parity_widget_stack_ground)
+        return views
+    }
 }

@@ -144,6 +144,18 @@
         <item quantity="other">%1$d of %2$d habits</item>
     </plurals>
     <string name="parity_widget_week_description">Habits done on each of the last 7 days, ending today: %1$s</string>
+    <string name="parity_widget_done_today">Done today</string>
+    <string name="parity_widget_not_done_today">Not done yet</string>
+    <string name="parity_widget_not_needed_today">Not needed today</string>
+    <string name="parity_widget_skipped_today">Skipped today</string>
+    <string name="parity_widget_unknown_today">No answer yet</string>
+    <string name="parity_widget_longest_streak">Longest streak, %1$s</string>
+    <string name="parity_widget_best_streak">Best streak, %1$s</string>
+    <string name="parity_widget_value_of_target">%1$s of %2$s</string>
+    <plurals name="parity_widget_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
     <string name="best_streaks">Best streaks</string>
     <string name="every_day">Every day</string>
     <string name="every_week">Every week</string>
